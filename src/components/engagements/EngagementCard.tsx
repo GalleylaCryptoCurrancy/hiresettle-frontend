@@ -2,7 +2,9 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight, MapPin, DollarSign } from 'lucide-react';
+import { useId, useState } from 'react';
+import type { FormEvent } from 'react';
+import { ArrowRight, MapPin, DollarSign, X, Plus, Archive, ArchiveRestore } from 'lucide-react';
 import {
   engagementStatusBadge, engagementStatusLabel,
   stroopsToUsdc, timeAgo, engagementProgress, shortAddress,
@@ -10,14 +12,44 @@ import {
 import { AddressAvatar } from '@/components/ui/AddressAvatar';
 import type { Engagement } from '@/types';
 
-export function EngagementCard({ engagement: e }: { engagement: Engagement }) {
+interface Props {
+  engagement: Engagement;
+  tags?: string[];
+  tagSuggestions?: string[];
+  onAddTag?: (engagementId: string, tag: string) => void;
+  onRemoveTag?: (engagementId: string, tag: string) => void;
+  archived?: boolean;
+  onArchive?: (engagementId: string) => void;
+  onUnarchive?: (engagementId: string) => void;
+}
+
+export function EngagementCard({
+  engagement: e,
+  tags = [],
+  tagSuggestions = [],
+  onAddTag,
+  onRemoveTag,
+  archived = false,
+  onArchive,
+  onUnarchive,
+}: Props) {
+  const [tagInput, setTagInput] = useState('');
+  const suggestionListId = useId();
   const progress     = engagementProgress(e.milestones);
   const totalUsdc    = stroopsToUsdc(e.totalAmount);
   const releasedUsdc = stroopsToUsdc(e.releasedAmount);
 
+  const submitTag = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const tag = tagInput.trim();
+    if (!tag) return;
+    onAddTag?.(e.id, tag);
+    setTagInput('');
+  };
+
   return (
-    <Link href={`/dashboard/engagements/${e.id}`}>
-      <div className="card p-4 sm:p-5 hover:shadow-md hover:border-gray-200 transition-all cursor-pointer group">
+    <div className="card p-4 sm:p-5 hover:shadow-md hover:border-gray-200 transition-all group">
+      <Link href={`/dashboard/engagements/${e.id}`} className="block">
         {/* Header row — stacks on very narrow screens */}
         <div className="flex items-start justify-between gap-3 mb-3">
           <div className="min-w-0 flex-1">
@@ -77,7 +109,75 @@ export function EngagementCard({ engagement: e }: { engagement: Engagement }) {
           </p>
           <ArrowRight className="w-3.5 h-3.5 text-gray-300 group-hover:text-brand-600 transition-colors" />
         </div>
+      </Link>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {tags.map((tag) => (
+          <span
+            key={tag}
+            className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700"
+          >
+            {tag}
+            {onRemoveTag && (
+              <button
+                type="button"
+                onClick={() => onRemoveTag(e.id, tag)}
+                aria-label={`Remove ${tag} tag`}
+                className="rounded-full hover:bg-brand-100"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </span>
+        ))}
+        {onAddTag && (
+          <form onSubmit={submitTag} className="flex items-center gap-1">
+            <label htmlFor={`tag-${suggestionListId}`} className="sr-only">
+              Add a tag to {e.jobTitle}
+            </label>
+            <input
+              id={`tag-${suggestionListId}`}
+              list={suggestionListId}
+              value={tagInput}
+              onChange={(event) => setTagInput(event.target.value)}
+              placeholder="Add tag"
+              className="w-28 rounded-lg border border-gray-200 px-2 py-1 text-xs outline-none focus:border-brand-400"
+            />
+            <datalist id={suggestionListId}>
+              {tagSuggestions.map((tag) => (
+                <option key={tag} value={tag} />
+              ))}
+            </datalist>
+            <button
+              type="submit"
+              disabled={!tagInput.trim()}
+              aria-label="Add tag"
+              className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-brand-600 disabled:opacity-40"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+          </form>
+        )}
+        {archived && onUnarchive ? (
+          <button
+            type="button"
+            onClick={() => onUnarchive(e.id)}
+            className="ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+          >
+            <ArchiveRestore className="h-3.5 w-3.5" />
+            Unarchive
+          </button>
+        ) : onArchive ? (
+          <button
+            type="button"
+            onClick={() => onArchive(e.id)}
+            className="ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+          >
+            <Archive className="h-3.5 w-3.5" />
+            Archive
+          </button>
+        ) : null}
       </div>
-    </Link>
+    </div>
   );
 }

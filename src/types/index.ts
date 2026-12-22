@@ -88,6 +88,20 @@ export interface ChainEvent {
   createdAt: string;
 }
 
+export type EngagementNoteRole = 'company' | 'recruiter' | 'arbiter';
+
+/** Off-chain message written by a participant on an engagement. */
+export interface EngagementNote {
+  id: string;
+  engagementId: string;
+  authorAddress?: string | null;
+  authorRole?: EngagementNoteRole | 'COMPANY' | 'RECRUITER' | 'ARBITER';
+  authorName?: string | null;
+  content: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export interface Notification {
   id: string;
   userId: string;

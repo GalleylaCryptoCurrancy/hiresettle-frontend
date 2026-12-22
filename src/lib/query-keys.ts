@@ -4,6 +4,7 @@ export const engagementKeys = {
   list: (filters: Record<string, unknown>) =>
     [...engagementKeys.lists(), filters] as const,
   detail: (id: string) => [...engagementKeys.all, "detail", id] as const,
+  notes: (id: string) => [...engagementKeys.all, "notes", id] as const,
 };
 
 export const timerKeys = {
