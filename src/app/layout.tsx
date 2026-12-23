@@ -17,6 +17,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
   return (
     <html lang={locale} suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{var theme=localStorage.getItem('hiresettle_theme');if(theme==='dark'||theme==='high-contrast')document.documentElement.dataset.theme=theme;}catch{}`,
+          }}
+        />
+      </head>
       <body>
         <Providers locale={locale}>{children}</Providers>
         <script

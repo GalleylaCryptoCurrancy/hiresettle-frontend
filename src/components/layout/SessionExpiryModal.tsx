@@ -22,8 +22,12 @@ const STEP_LABEL: Record<FreighterAuthStep, string> = {
   verifying: 'Verifying with server…',
 };
 
-function formatRemaining(ms: number): string {
+function formatRemaining(ms: number, reducedMotion: boolean): string {
   const total = Math.max(0, Math.ceil(ms / 1000));
+  if (reducedMotion) {
+    const minutes = Math.ceil(total / 60);
+    return minutes > 0 ? `${minutes} min` : 'less than a minute';
+  }
   const m = Math.floor(total / 60);
   const s = total % 60;
   return `${m}:${s.toString().padStart(2, '0')}`;
@@ -38,8 +42,17 @@ export function SessionExpiryModal() {
 
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [reducedMotion, setReducedMotion] = useState(false);
   const [step, setStep] = useState<FreighterAuthStep | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const updatePreference = () => setReducedMotion(mediaQuery.matches);
+    updatePreference();
+    mediaQuery.addEventListener('change', updatePreference);
+    return () => mediaQuery.removeEventListener('change', updatePreference);
+  }, []);
 
   // Schedule the warning for (exp - 2 min), and again at expiry in case the
   // user chose "Not now". Re-arms whenever the token changes.
@@ -74,9 +87,9 @@ export function SessionExpiryModal() {
   // Live countdown while the modal is visible
   useEffect(() => {
     if (!open) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
+    const id = setInterval(() => setNow(Date.now()), reducedMotion ? 60_000 : 1000);
     return () => clearInterval(id);
-  }, [open]);
+  }, [open, reducedMotion]);
 
   if (!open || !expMs) return null;
 
@@ -118,7 +131,7 @@ export function SessionExpiryModal() {
         <p className="text-sm text-gray-500 mb-4" aria-live="polite">
           {expired
             ? 'Sign in again with Freighter to continue where you left off.'
-            : <>Your session ends in <strong className="text-gray-900 tabular-nums">{formatRemaining(remaining)}</strong>. Sign in again to keep working without losing your place.</>}
+            : <>Your session ends in <strong className="text-gray-900 tabular-nums">{formatRemaining(remaining, reducedMotion)}</strong>. Sign in again to keep working without losing your place.</>}
         </p>
 
         {error && (

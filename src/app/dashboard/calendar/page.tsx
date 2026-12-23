@@ -7,6 +7,7 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  Download,
   Loader2,
 } from "lucide-react";
 import {
@@ -25,6 +26,10 @@ import { useAuthStore } from "@/lib/hooks/use-auth-store";
 import { useParticipantEngagements } from "@/lib/hooks/use-participant-engagements";
 import { CalendarMenu } from "@/components/milestones/MilestoneTimeline";
 import { cn, milestoneStatusBadge, milestoneStatusLabel } from "@/lib/utils";
+import {
+  CalendarEvent,
+  downloadIcsCalendar,
+} from "@/lib/utils/calendar";
 import type { Engagement, Milestone } from "@/types";
 
 interface UnlockEntry {
@@ -76,6 +81,22 @@ export default function UnlockCalendarPage() {
 
   const monthEntries = entries.filter((e) => isSameMonth(e.date, month));
   const nextUpcoming = entries.find((e) => e.date.getTime() >= Date.now());
+  const upcomingEntries = entries.filter(
+    (e) => e.date.getTime() >= Date.now(),
+  );
+
+  const exportUpcoming = () => {
+    const events: CalendarEvent[] = upcomingEntries.map(
+      ({ engagement, milestone, date }) => ({
+        uid: `${engagement.id}-${milestone.id}@hiresettle`,
+        title: `Retention unlock: ${engagement.jobTitle}`,
+        description: `The "${milestone.name}" retention milestone for ${engagement.jobTitle} (${engagement.id}) is estimated to unlock.`,
+        startDate: date,
+        url: `${window.location.origin}/dashboard/engagements/${engagement.id}`,
+      }),
+    );
+    downloadIcsCalendar(events);
+  };
 
   if (loading) {
     return (
@@ -99,28 +120,39 @@ export default function UnlockCalendarPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-gray-900 mb-1">
-          Unlock calendar
-        </h1>
-        <p className="text-sm text-gray-500">
-          Retention milestones across all your engagements, by estimated unlock
-          date.
-          {nextUpcoming && (
-            <>
-              {" "}
-              Next unlock:{" "}
-              <button
-                type="button"
-                onClick={() => setMonth(startOfMonth(nextUpcoming.date))}
-                className="font-medium text-brand-700 hover:underline"
-              >
-                {format(nextUpcoming.date, "MMM d, yyyy")}
-              </button>
-              .
-            </>
-          )}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-semibold text-gray-900 mb-1">
+            Unlock calendar
+          </h1>
+          <p className="text-sm text-gray-500">
+            Retention milestones across all your engagements, by estimated
+            unlock date.
+            {nextUpcoming && (
+              <>
+                {" "}
+                Next unlock:{" "}
+                <button
+                  type="button"
+                  onClick={() => setMonth(startOfMonth(nextUpcoming.date))}
+                  className="font-medium text-brand-700 hover:underline"
+                >
+                  {format(nextUpcoming.date, "MMM d, yyyy")}
+                </button>
+                .
+              </>
+            )}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={exportUpcoming}
+          disabled={upcomingEntries.length === 0}
+          className="btn-primary flex items-center gap-2 text-sm"
+        >
+          <Download className="w-4 h-4" />
+          Export all to calendar
+        </button>
       </div>
 
       <div className="card p-4 sm:p-5">

@@ -248,4 +248,22 @@ export const eventsApi = {
     );
     return data.data;
   },
+
+  /** Fetch every event matching the filters by walking all pages. */
+  listAll: async (params?: { engagementId?: string }): Promise<ChainEvent[]> => {
+    const all: ChainEvent[] = [];
+    let page = 1;
+    let totalPages = 1;
+    do {
+      const { data } = await apiClient.get<ApiResponse<PaginatedResponse<ChainEvent>>>(
+        '/events',
+        { params: { ...params, page, limit: LIST_ALL_PAGE_SIZE } },
+      );
+      const res = data.data;
+      all.push(...res.data);
+      totalPages = res.meta.totalPages;
+      page += 1;
+    } while (page <= totalPages);
+    return all;
+  },
 };

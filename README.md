@@ -72,6 +72,11 @@ Soroban actions use `useTxProgress()` with `TxProgressModal`. The modal keeps th
 
 `ProofSubmitForm` supports backend IPFS pinning through a drag-and-drop or file-picker upload, plus manual `ipfs://` or HTTPS proof links.
 
+## Architecture
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the frontend, backend,
+Freighter, Soroban RPC, contract, IPFS, and synchronization boundaries.
+
 ---
 
 ## Project Structure
@@ -200,6 +205,9 @@ npm run dev                   # → http://localhost:3001
 
 Install [Freighter](https://freighter.app), switch to Testnet, fund a test account at [friendbot.stellar.org](https://friendbot.stellar.org).
 
+For the full wallet and backend setup sequence, see
+[docs/LOCAL_DEVELOPMENT.md](docs/LOCAL_DEVELOPMENT.md).
+
 ## End-to-end tests
 
 Playwright tests use a test-only Freighter API stub and an in-memory mocked backend; no real wallet or Stellar network is needed.
@@ -234,16 +242,24 @@ The `NEXT_PUBLIC_*` variables are exposed to browser code. Keep `IPFS_PINNING_KE
 
 ---
 
-## Production Checklist
+## Production Deployment
 
-- [ ] `NEXT_PUBLIC_STELLAR_NETWORK=mainnet`
-- [ ] Update `NEXT_PUBLIC_USDC_ADDRESS` to mainnet SAC
-- [ ] Update `NEXT_PUBLIC_CONTRACT_ID` to mainnet contract
-- [ ] Use HTTPS backend URL
-- [ ] Deploy to Vercel / Docker
+See the [deployment guide](docs/DEPLOYMENT.md) for Vercel/Next.js deployment,
+testnet and mainnet environment variables, security headers, and the mainnet
+go-live checklist.
+
+For common wallet, network, account setup, transaction, and API errors, see the
+[troubleshooting and FAQ guide](docs/TROUBLESHOOTING.md).
 
 ---
 
 ## License
 
 MIT
+
+---
+
+## Security
+
+See [SECURITY.md](docs/SECURITY.md) for authentication, CSP, wallet security, and
+responsible disclosure instructions.

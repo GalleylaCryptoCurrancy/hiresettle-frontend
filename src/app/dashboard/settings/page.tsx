@@ -10,6 +10,7 @@ import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { userKeys } from "@/lib/query-keys";
 import { shortAddress } from "@/lib/utils";
 import { toReadableError } from "@/lib/utils/toast-error";
+import { useTheme } from "@/lib/hooks/use-theme";
 import type { NotificationPreferences, UpdateProfileInput, User } from "@/types";
 
 const NAME_MAX_LENGTH = 80;
@@ -48,6 +49,7 @@ export default function SettingsPage() {
   const queryClient = useQueryClient();
   const { address, isHydrated, setUser } = useAuthStore();
   const { user, query } = useCurrentUser();
+  const { theme, setTheme } = useTheme();
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -196,6 +198,32 @@ export default function SettingsPage() {
                 {emailError && <FieldError message={emailError} />}
               </div>
             </div>
+          </div>
+
+          {/* ── Appearance ── */}
+          <div className="card p-5">
+            <div className="mb-4">
+              <h2 className="text-sm font-semibold text-gray-900">Appearance</h2>
+              <p className="text-xs text-gray-500 mt-0.5">
+                Choose a theme. Your preference is saved on this device.
+              </p>
+            </div>
+            <label className="label" htmlFor="settings-theme">Color theme</label>
+            <select
+              id="settings-theme"
+              value={theme}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (value === "light" || value === "dark" || value === "high-contrast") {
+                  setTheme(value);
+                }
+              }}
+              className="input"
+            >
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+              <option value="high-contrast">High contrast</option>
+            </select>
           </div>
 
           {/* ── Notifications ── */}

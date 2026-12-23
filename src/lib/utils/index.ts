@@ -175,6 +175,84 @@ export function downloadCsv(fileName: string, csv: string): void {
   URL.revokeObjectURL(url);
 }
 
+function flattenEventPayload(
+  value: unknown,
+  prefix = '',
+  result: Record<string, string | number | null> = {},
+): Record<string, string | number | null> {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    for (const [key, nestedValue] of Object.entries(value)) {
+      const path = prefix ? `${prefix}.${key}` : key;
+      flattenEventPayload(nestedValue, path, result);
+    }
+  } else if (prefix) {
+    result[prefix] = Array.isArray(value)
+      ? JSON.stringify(value)
+      : value === undefined || value === null
+        ? null
+        : typeof value === 'string' || typeof value === 'number'
+          ? value
+          : String(value);
+  }
+  return result;
+}
+
+/** Serialise chain events to CSV, flattening nested payload objects into columns. */
+export function chainEventsToCsv(events: ChainEvent[]): string {
+  const flattenedPayloads = events.map((event) => flattenEventPayload(event.payload));
+  const payloadColumns = [...new Set(flattenedPayloads.flatMap((payload) => Object.keys(payload)))];
+  const header = [
+    'Ledger',
+    'Event name',
+    'Engagement ID',
+    'Tx hash',
+    'Timestamp',
+    ...payloadColumns.map((column) => `Payload: ${column}`),
+  ];
+  const rows = events.map((event, index) => [
+    event.ledger,
+    event.eventName,
+    event.engagementId,
+    event.txHash,
+    event.createdAt,
+    ...payloadColumns.map((column) => flattenedPayloads[index][column] ?? null),
+  ]);
+  return toCsv(header, rows);
+}
+
+/** Filter events by inclusive local calendar dates. */
+export function filterChainEventsByDate(
+  events: ChainEvent[],
+  fromDate: string,
+  toDate: string,
+): ChainEvent[] {
+  const from = fromDate ? new Date(`${fromDate}T00:00:00`).getTime() : Number.NEGATIVE_INFINITY;
+  let until = Number.POSITIVE_INFINITY;
+  if (toDate) {
+    const end = new Date(`${toDate}T00:00:00`);
+    end.setDate(end.getDate() + 1);
+    until = end.getTime();
+  }
+
+  return events.filter((event) => {
+    const timestamp = new Date(event.createdAt).getTime();
+    return Number.isFinite(timestamp) && timestamp >= from && timestamp < until;
+  });
+}
+
+/** Trigger a browser download of chain events as JSON. */
+export function downloadChainEventsJson(events: ChainEvent[], engagementId: string | null): void {
+  const blob = new Blob([JSON.stringify(events, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `chain-events${engagementId ? `-${engagementId}` : ''}.json`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
 // ── Engagement ID ─────────────────────────────────────────────────────────────
 
 /** Generate a unique engagement ID */

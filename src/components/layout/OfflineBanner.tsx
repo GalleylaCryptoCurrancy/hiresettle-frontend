@@ -32,7 +32,7 @@ export function OfflineBanner() {
   if (online && !apiDown) return null;
 
   return (
-    <div className="w-full bg-red-600 text-white text-sm px-4 py-2 flex items-center gap-2 justify-center">
+    <div className="dashboard-offline-banner w-full bg-red-600 text-white text-sm px-4 py-2 flex items-center gap-2 justify-center">
       <WifiOff className="w-4 h-4" />
       <span>{online ? 'API unreachable — actions may fail.' : "You're offline."}</span>
     </div>

@@ -9,12 +9,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createEngagement } from '@/lib/stellar/contract';
 import { engagementsApi } from '@/lib/api/services';
 import { useAuthStore } from '@/lib/hooks/use-auth-store';
+import { useParticipantEngagements } from '@/lib/hooks/use-participant-engagements';
 import { engagementKeys } from '@/lib/query-keys';
 import { generateEngagementId, LEDGERS_PER_DAY, usdcToStroops } from '@/lib/utils';
 import { useEngagementDraft } from '@/lib/hooks/use-engagement-draft';
 import { useOnline } from '@/lib/hooks/use-online';
 import { useFederatedAddress, type FederatedAddressState } from '@/lib/hooks/use-federated-address';
-import type { MilestoneInput } from '@/types';
+import type { Engagement, MilestoneInput } from '@/types';
 
 const USDC_ADDRESS = process.env.NEXT_PUBLIC_USDC_ADDRESS!;
 
@@ -64,6 +65,7 @@ export default function CreateEngagementPage() {
   const searchParams = useSearchParams();
   const cloneFromId = searchParams.get('cloneFrom');
   const { address } = useAuthStore();
+  const participantEngagements = useParticipantEngagements();
   const online = useOnline();
   const queryClient = useQueryClient();
 
@@ -79,6 +81,7 @@ export default function CreateEngagementPage() {
   const [loading, setLoading]                   = useState(false);
   const [txStep, setTxStep]                     = useState('');
   const [submitError, setSubmitError]           = useState<string | null>(null);
+  const [duplicateWarning, setDuplicateWarning] = useState<Engagement[] | null>(null);
 
   /** Controls which screen is shown: the form or the pre-sign review. */
   const [step, setStep] = useState<'form' | 'review'>('form');
@@ -300,9 +303,34 @@ export default function CreateEngagementPage() {
   // ── Submit / confirm ────────────────────────────────────────────────────────
 
   /** Called when the form's submit button is clicked — advances to the review step. */
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!address || !formIsValid) return;
+    if (!address || !formIsValid || participantEngagements.isFetching) return;
+    setSubmitError(null);
+    setDuplicateWarning(null);
+
+    const result = await participantEngagements.refetch();
+    if (result.isError) {
+      setSubmitError('Could not check for existing engagements. Please try again before reviewing.');
+      return;
+    }
+
+    const normalize = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
+    const matches = (result.data ?? []).filter((engagement) =>
+      (engagement.status === 'Active' || engagement.status === 'ReplacementRequested') &&
+      normalize(engagement.companyAddress) === normalize(address) &&
+      normalize(engagement.recruiterAddress) === normalize(resolvedRecruiter) &&
+      normalize(engagement.jobTitle) === normalize(jobTitle),
+    );
+    if (matches.length > 0) {
+      setDuplicateWarning(matches);
+      return;
+    }
+    setStep('review');
+  };
+
+  const continueAfterDuplicateWarning = () => {
+    setDuplicateWarning(null);
     setSubmitError(null);
     setStep('review');
   };
@@ -397,6 +425,42 @@ export default function CreateEngagementPage() {
           <div className="mb-5 p-4 rounded-xl bg-red-50 border border-red-100 flex gap-3">
             <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
             <p className="text-sm text-red-700">{submitError}</p>
+          </div>
+        )}
+
+        {duplicateWarning && (
+          <div className="mb-5 rounded-xl border border-amber-300 bg-amber-50 p-4" role="alert">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-700" />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-amber-900">
+                  A possible duplicate engagement was found.
+                </p>
+                <p className="mt-1 text-sm text-amber-800">
+                  An active engagement already exists for this recruiter and job title. Creating another
+                  will lock additional USDC in escrow.
+                </p>
+                <ul className="mt-2 space-y-1">
+                  {duplicateWarning.map((engagement) => (
+                    <li key={engagement.id}>
+                      <Link
+                        href={`/dashboard/engagements/${engagement.id}`}
+                        className="text-sm font-medium text-amber-900 underline underline-offset-2 hover:text-amber-700"
+                      >
+                        View existing engagement: {engagement.jobTitle} ({engagement.id})
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  onClick={continueAfterDuplicateWarning}
+                  className="btn-primary mt-4"
+                >
+                  Continue to review anyway
+                </button>
+              </div>
+            </div>
           </div>
         )}
 
@@ -613,7 +677,11 @@ export default function CreateEngagementPage() {
             <div>
               <label className="label">Job title <span className="text-red-500">*</span></label>
               <input placeholder="e.g. Senior Software Engineer" value={jobTitle}
-                onChange={(e) => { setJobTitle(e.target.value); autosave({ jobTitle: e.target.value }); }}
+                onChange={(e) => {
+                  setJobTitle(e.target.value);
+                  setDuplicateWarning(null);
+                  autosave({ jobTitle: e.target.value });
+                }}
                 required className="input" />
             </div>
 
@@ -671,7 +739,11 @@ export default function CreateEngagementPage() {
               <input
                 placeholder="G... or name*domain.com"
                 value={recruiterAddress}
-                onChange={(e) => { setRecruiterAddress(e.target.value); autosave({ recruiterAddress: e.target.value }); }}
+                onChange={(e) => {
+                  setRecruiterAddress(e.target.value);
+                  setDuplicateWarning(null);
+                  autosave({ recruiterAddress: e.target.value });
+                }}
                 aria-invalid={!!(recruiterError || uniquenessErrors.recruiter)}
                 className={`input font-mono text-xs ${
                   (recruiterError || uniquenessErrors.recruiter) ? 'border-red-400 focus:ring-red-300' : ''
@@ -807,10 +879,12 @@ export default function CreateEngagementPage() {
         <div className="flex items-center gap-3">
           <button
             type="submit"
-            disabled={loading || !formIsValid || !online}
+            disabled={loading || !formIsValid || !online || participantEngagements.isLoading || participantEngagements.isFetching}
             className="btn-primary flex-1"
           >
-            {loading ? (
+            {participantEngagements.isLoading || participantEngagements.isFetching ? (
+              <><Loader2 className="w-4 h-4 animate-spin" />Checking existing engagements…</>
+            ) : loading ? (
               <><Loader2 className="w-4 h-4 animate-spin" />{txStep || 'Processing…'}</>
             ) : (
               <><ChevronRight className="w-4 h-4" />Review &amp; sign</>

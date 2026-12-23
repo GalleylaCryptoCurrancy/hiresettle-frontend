@@ -13,15 +13,20 @@ import {
   Loader2,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/hooks/use-auth-store";
-import { engagementKeys } from "@/lib/query-keys";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import {
+  getMilestoneActions,
+  useParticipantEngagements,
+} from "@/lib/hooks/use-participant-engagements";
+import type { Engagement, Milestone } from "@/types";
 import { useAccountSetup } from "@/lib/hooks/use-account-setup";
 import {
   OnboardingChecklist,
   useOnboardingDismissed,
 } from "@/components/onboarding/OnboardingChecklist";
 import { TestnetSetupCard } from "@/components/onboarding/TestnetHelpers";
+import { EscrowChart } from "@/components/dashboard/EscrowChart";
 import { stroopsToUsdc, formatDate, cn } from "@/lib/utils";
-import type { Engagement, Milestone, UserRole } from "@/types";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -30,13 +35,6 @@ interface UpcomingUnlock {
   milestone: Milestone;
   daysUntil: number;
   unlockDate: string;
-}
-
-interface ActionItem {
-  engagement: Engagement;
-  milestone: Milestone;
-  label: string;
-  kind: "proof" | "unlock" | "dispute";
 }
 
 const EMPTY_ENGAGEMENTS: Engagement[] = [];
@@ -54,40 +52,6 @@ function bigintAdd(a: string, b: string): bigint {
   } catch {
     return BigInt(0);
   }
-}
-
-function actionKindForRole(
-  milestone: Milestone,
-  role: UserRole | undefined,
-): { label: string; kind: ActionItem["kind"] } | null {
-  const { status, kind } = milestone;
-
-  // Unlockable retention milestone — any role can trigger
-  if (kind === "Retention" && status === "Pending") {
-    return { label: "Ready to unlock", kind: "unlock" };
-  }
-
-  switch (role) {
-    case "COMPANY":
-      if (status === "ProofSubmitted")
-        return { label: "Review proof", kind: "proof" };
-      break;
-    case "RECRUITER":
-      if (status === "Pending" && kind === "Placement")
-        return { label: "Submit proof", kind: "proof" };
-      break;
-    case "ARBITER":
-      if (status === "Disputed")
-        return { label: "Resolve dispute", kind: "dispute" };
-      break;
-    case "ADMIN":
-      if (status === "Disputed")
-        return { label: "Resolve dispute", kind: "dispute" };
-      if (status === "ProofSubmitted")
-        return { label: "Review proof", kind: "proof" };
-      break;
-  }
-  return null;
 }
 
 // ── Sub-components ─────────────────────────────────────────────────────────────
@@ -145,6 +109,8 @@ function EmptyState({ message }: { message: string }) {
 
 export default function DashboardOverviewPage() {
   const { address, user, isHydrated } = useAuthStore();
+  const { user: currentUser } = useCurrentUser();
+  const role = currentUser?.role ?? user?.role;
   const overviewQuery = useParticipantEngagements();
   const engagements = overviewQuery.data ?? EMPTY_ENGAGEMENTS;
   const accountSetup = useAccountSetup(address);
@@ -210,27 +176,10 @@ export default function DashboardOverviewPage() {
 
   // ── Action required ──────────────────────────────────────────────────────────
 
-  const actionItems = useMemo<ActionItem[]>(() => {
-    const items: ActionItem[] = [];
-
-    for (const eng of engagements) {
-      if (eng.status !== "Active") continue;
-      for (const ms of eng.milestones ?? []) {
-        const action = actionKindForRole(ms, user?.role);
-        if (action) {
-          items.push({ engagement: eng, milestone: ms, ...action });
-        }
-      }
-    }
-
-    // Sort: disputes first, then proofs, then unlocks
-    const priority: Record<ActionItem["kind"], number> = {
-      dispute: 0,
-      proof: 1,
-      unlock: 2,
-    };
-    return items.sort((a, b) => priority[a.kind] - priority[b.kind]);
-  }, [engagements, user?.role]);
+  const actionItems = useMemo(
+    () => getMilestoneActions(engagements, role),
+    [engagements, role],
+  );
 
   // ── Render ───────────────────────────────────────────────────────────────────
 

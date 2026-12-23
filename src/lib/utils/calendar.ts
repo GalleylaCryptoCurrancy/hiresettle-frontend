@@ -10,6 +10,7 @@ export interface CalendarEvent {
   /** Duration in minutes — defaults to 60 */
   durationMinutes?: number;
   url?: string;
+  uid?: string;
 }
 
 /** Format a Date as a UTC timestamp string for iCalendar: YYYYMMDDTHHmmssZ */
@@ -17,32 +18,23 @@ function toIcsDate(date: Date): string {
   return date.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
 }
 
-/** Naive UID — good enough for a one-off calendar invite */
-function uid(title: string, date: Date): string {
+/** Stable UID for events without an explicit milestone UID. */
+function eventUid(title: string, date: Date): string {
   return `${date.getTime()}-${title.replace(/\s+/g, '-').toLowerCase()}@hiresettle`;
 }
 
-/**
- * Build a RFC 5545-compliant .ics string for a single all-day-ish event.
- * The event is a 1-hour block starting at 09:00 UTC on the unlock date.
- */
-export function buildIcs(event: CalendarEvent): string {
-  const { title, description, startDate, durationMinutes = 60, url } = event;
+function buildVEvent(event: CalendarEvent): string[] {
+  const { title, description, startDate, durationMinutes = 60, url, uid } =
+    event;
   const end = new Date(startDate.getTime() + durationMinutes * 60 * 1000);
 
-  const lines = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//HireSettle//Retention Reminder//EN',
-    'CALSCALE:GREGORIAN',
-    'METHOD:PUBLISH',
+  return [
     'BEGIN:VEVENT',
-    `UID:${uid(title, startDate)}`,
+    `UID:${uid ?? eventUid(title, startDate)}`,
     `DTSTAMP:${toIcsDate(new Date())}`,
     `DTSTART:${toIcsDate(startDate)}`,
     `DTEND:${toIcsDate(end)}`,
     `SUMMARY:${title}`,
-    // Fold long lines at 75 chars per RFC 5545 §3.1
     ...foldIcsLine(`DESCRIPTION:${description.replace(/\n/g, '\\n')}`),
     ...(url ? foldIcsLine(`URL:${url}`) : []),
     'BEGIN:VALARM',
@@ -51,6 +43,26 @@ export function buildIcs(event: CalendarEvent): string {
     `DESCRIPTION:Reminder: ${title}`,
     'END:VALARM',
     'END:VEVENT',
+  ];
+}
+
+/**
+ * Build a RFC 5545-compliant .ics string for a single all-day-ish event.
+ * The event is a 1-hour block starting at 09:00 UTC on the unlock date.
+ */
+export function buildIcs(event: CalendarEvent): string {
+  return buildIcsCalendar([event]);
+}
+
+/** Build a single .ics calendar containing one VEVENT per supplied event. */
+export function buildIcsCalendar(events: CalendarEvent[]): string {
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//HireSettle//Retention Reminder//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    ...events.flatMap(buildVEvent),
     'END:VCALENDAR',
   ];
 
@@ -78,6 +90,21 @@ export function downloadIcs(event: CalendarEvent, filename?: string): void {
   const a = document.createElement('a');
   a.href = url;
   a.download = filename ?? `${event.title.replace(/\s+/g, '-').toLowerCase()}.ics`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** Trigger a browser download containing multiple calendar events. */
+export function downloadIcsCalendar(
+  events: CalendarEvent[],
+  filename = 'retention-unlocks.ics',
+): void {
+  const content = buildIcsCalendar(events);
+  const blob = new Blob([content], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
 }

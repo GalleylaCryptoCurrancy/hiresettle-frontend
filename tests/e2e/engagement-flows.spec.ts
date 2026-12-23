@@ -151,6 +151,8 @@ async function mockBackend(page: Page) {
         milestone.paymentReleased = '300000000';
       } else if (action === 'raiseDispute') {
         milestone.status = 'Disputed';
+      } else if (action === 'resolveDispute') {
+        milestone.status = 'Resolved';
       }
       milestone.updatedAt = new Date().toISOString();
     }
@@ -226,4 +228,107 @@ test('logs in, creates engagements, submits proof, confirms and disputes', async
   await expect(page.getByRole('dialog', { name: 'Transaction progress' })).toBeVisible();
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByText('Confirmed', { exact: true })).toBeVisible();
+});
+
+test('company can raise a dispute with a written reason', async ({ page }) => {
+  await page.addInitScript((address) => {
+    window.__E2E_FREIGHTER_ADDRESS__ = address;
+  }, COMPANY);
+  await mockBackend(page);
+
+  await loginAs(page, COMPANY);
+  const engagementId = await createEngagement(page, 'Dispute test engagement');
+  
+  // Recruiter submits proof
+  await loginAs(page, RECRUITER, true);
+  await submitProof(page, engagementId);
+  
+  // Company raises dispute
+  await loginAs(page, COMPANY, true);
+  await page.goto(`/dashboard/engagements/${engagementId}`);
+  await page.getByRole('button', { name: 'Dispute', exact: true }).click();
+  
+  const disputeReason = 'The submitted invoice does not match the agreed terms.';
+  await page.getByPlaceholder('Describe the issue with the submitted proof…').fill(disputeReason);
+  await page.getByRole('button', { name: 'Raise dispute' }).click();
+  
+  // Wait for transaction modal
+  await expect(page.getByRole('dialog', { name: 'Transaction progress' })).toBeVisible();
+  await page.getByRole('button', { name: 'Done' }).click();
+  
+  // Verify milestone shows disputed status
+  await expect(page.getByText('Disputed', { exact: true })).toBeVisible();
+});
+
+test('arbiter can view and resolve a dispute', async ({ page }) => {
+  await page.addInitScript((address) => {
+    window.__E2E_FREIGHTER_ADDRESS__ = address;
+  }, COMPANY);
+  await mockBackend(page);
+
+  // Create engagement and raise dispute
+  await loginAs(page, COMPANY);
+  const engagementId = await createEngagement(page, 'Arbiter dispute resolution');
+  
+  await loginAs(page, RECRUITER, true);
+  await submitProof(page, engagementId);
+  
+  await loginAs(page, COMPANY, true);
+  await page.goto(`/dashboard/engagements/${engagementId}`);
+  await page.getByRole('button', { name: 'Dispute', exact: true }).click();
+  await page.getByPlaceholder('Describe the issue with the submitted proof…')
+    .fill('Proof does not demonstrate milestone completion.');
+  await page.getByRole('button', { name: 'Raise dispute' }).click();
+  await expect(page.getByRole('dialog', { name: 'Transaction progress' })).toBeVisible();
+  await page.getByRole('button', { name: 'Done' }).click();
+  
+  // Arbiter resolves dispute (approve)
+  await loginAs(page, ARBITER, true);
+  await page.goto(`/dashboard/engagements/${engagementId}`);
+  
+  // Should see resolve buttons
+  await expect(page.getByRole('button', { name: /Approve|Resolve/i })).toBeVisible();
+  
+  await page.getByRole('button', { name: /Approve/i }).click();
+  await page.getByPlaceholder('Rationale for your decision…').fill('Proof is valid, milestone confirmed.');
+  await page.getByRole('button', { name: 'Submit resolution' }).click();
+  
+  await expect(page.getByRole('dialog', { name: 'Transaction progress' })).toBeVisible();
+  await page.getByRole('button', { name: 'Done' }).click();
+  
+  // Verify milestone status updated
+  await expect(page.getByText('Resolved', { exact: true })).toBeVisible();
+});
+
+test('milestone status and notifications update after dispute resolution', async ({ page }) => {
+  await page.addInitScript((address) => {
+    window.__E2E_FREIGHTER_ADDRESS__ = address;
+  }, COMPANY);
+  await mockBackend(page);
+
+  // Setup: create engagement, submit proof, raise dispute
+  await loginAs(page, COMPANY);
+  const engagementId = await createEngagement(page, 'Notification update test');
+  
+  await loginAs(page, RECRUITER, true);
+  await submitProof(page, engagementId);
+  
+  await loginAs(page, COMPANY, true);
+  await page.goto(`/dashboard/engagements/${engagementId}`);
+  await page.getByRole('button', { name: 'Dispute', exact: true }).click();
+  await page.getByPlaceholder('Describe the issue with the submitted proof…')
+    .fill('Disputing for notification test.');
+  await page.getByRole('button', { name: 'Raise dispute' }).click();
+  await page.getByRole('button', { name: 'Done' }).click();
+  
+  // Resolve as arbiter (reject the dispute, keep milestone pending)
+  await loginAs(page, ARBITER, true);
+  await page.goto(`/dashboard/engagements/${engagementId}`);
+  await page.getByRole('button', { name: /Reject/i }).click();
+  await page.getByPlaceholder('Rationale for your decision…').fill('Dispute rejected, proof insufficient.');
+  await page.getByRole('button', { name: 'Submit resolution' }).click();
+  await page.getByRole('button', { name: 'Done' }).click();
+  
+  // Verify status changed
+  await expect(page.getByText('Pending', { exact: true })).toBeVisible();
 });

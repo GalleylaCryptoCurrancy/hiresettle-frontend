@@ -1,8 +1,8 @@
 # Testing Guide
 
-This project uses [Vitest](https://vitest.dev/) for unit tests. There is no
-Vitest config file — tests run against the default Node environment, which is
-ideal for the pure TypeScript logic that lives in `src/lib`.
+This project uses [Vitest](https://vitest.dev/) for both unit and component tests.
+The test suite uses a jsdom environment for testing React components and a setup
+file with common mocks.
 
 > More contributors will write tests if the process is documented. This guide
 > covers how to run tests, where to put them, and how to mock Freighter and the
@@ -14,18 +14,15 @@ ideal for the pure TypeScript logic that lives in `src/lib`.
 
 | Command | What it does |
 | --- | --- |
-| `npm test` | Runs the currently wired-up suite (`src/lib/utils/index.test.ts`) in CI mode (no watch). |
-| `npx vitest run` | Runs **every** `*.test.ts` file once. Use this after adding a new test file. |
-| `npx vitest` | Watch mode for local development — re-runs the affected tests on save. |
+| `npm test` | Runs the full Vitest suite (all `*.test.ts` and `*.test.tsx` files) in CI mode. |
+| `npm run test:watch` | Watch mode for local development — re-runs affected tests on save. |
+| `npx vitest run` | Runs every test file once. |
 | `npx vitest run src/lib/utils/index.test.ts` | Runs a single test file. |
 
-`npm test` is intentionally scoped to the `src/lib/utils` suite today. When you
-add a new test file, run it directly (`npx vitest run <path>`) or run the whole
-suite with `npx vitest run`.
-
-There is no coverage tooling or test runner config committed at this time, so
-`--coverage` and custom `environment`/`setupFiles` options are not available out
-of the box.
+`npm test` now runs the full suite. Component tests (`*.test.tsx`) run in jsdom
+with `@testing-library/react`. Pure logic tests (`*.test.ts`) also run in jsdom
+(the default environment was changed to jsdom to support both). Use `npx vitest run`
+to run specific tests during development.
 
 ---
 

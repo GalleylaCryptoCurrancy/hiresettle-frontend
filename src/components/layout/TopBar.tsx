@@ -136,7 +136,7 @@ export function TopBar() {
       )}
 
       {/* ── Main top bar ────────────────────────────────────────────────── */}
-      <header className="h-14 bg-white border-b border-gray-100 flex items-center justify-between px-6 flex-shrink-0">
+      <header className="dashboard-topbar h-14 bg-white border-b border-gray-100 flex items-center justify-between px-6 flex-shrink-0">
         <button
           type="button"
           onClick={() => setOpen(true)}

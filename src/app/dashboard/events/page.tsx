@@ -8,7 +8,10 @@ import {
 } from 'lucide-react';
 import { eventsApi } from '@/lib/api/services';
 import { EventListSkeleton } from '@/components/ui/Skeleton';
-import { timeAgo, shortAddress, downloadChainEventsJson } from '@/lib/utils';
+import {
+  timeAgo, shortAddress, downloadChainEventsJson, chainEventsToCsv,
+  downloadCsv, filterChainEventsByDate,
+} from '@/lib/utils';
 import type { ChainEvent } from '@/types';
 
 const PAGE_SIZE = 20;
@@ -36,8 +39,12 @@ export default function ChainEventsPage() {
   const [page, setPage]         = useState(1);
   const [search, setSearch]     = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate]     = useState('');
   const [loading, setLoading]   = useState(true);
   const [error, setError]       = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState(false);
 
   // Debounce search input 350 ms
   useEffect(() => {
@@ -49,8 +56,18 @@ export default function ChainEventsPage() {
     setLoading(true);
     setError(false);
     try {
+      const params = { engagementId: debouncedSearch || undefined };
+      if (fromDate || toDate) {
+        const allEvents = await eventsApi.listAll(params);
+        const filtered = filterChainEventsByDate(allEvents, fromDate, toDate)
+          .sort((a, b) => b.ledger - a.ledger);
+        setEvents(filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE));
+        setTotal(filtered.length);
+        return;
+      }
+
       const res = await eventsApi.list({
-        engagementId: debouncedSearch || undefined,
+        ...params,
         page,
         limit: PAGE_SIZE,
       });
@@ -64,11 +81,28 @@ export default function ChainEventsPage() {
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearch, page]);
+  }, [debouncedSearch, fromDate, toDate, page]);
 
   useEffect(() => { load(); }, [load]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const exportFilteredEvents = async () => {
+    setExporting(true);
+    setExportError(false);
+    try {
+      const allEvents = await eventsApi.listAll({
+        engagementId: debouncedSearch || undefined,
+      });
+      const filtered = filterChainEventsByDate(allEvents, fromDate, toDate)
+        .sort((a, b) => b.ledger - a.ledger);
+      const datePart = `${fromDate || 'all'}-to-${toDate || 'all'}`;
+      downloadCsv(`chain-events-${datePart}.csv`, chainEventsToCsv(filtered));
+    } catch {
+      setExportError(true);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <div>
@@ -81,18 +115,28 @@ export default function ChainEventsPage() {
           </p>
         </div>
         {!loading && !error && events.length > 0 && (
-          <button
-            onClick={() => downloadChainEventsJson(events, debouncedSearch || null)}
-            className="btn-secondary text-xs"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Download JSON
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={exportFilteredEvents}
+              disabled={exporting}
+              className="btn-secondary text-xs disabled:opacity-50"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {exporting ? 'Exporting…' : 'Export CSV'}
+            </button>
+            <button
+              onClick={() => downloadChainEventsJson(events, debouncedSearch || null)}
+              className="btn-secondary text-xs"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Download JSON
+            </button>
+          </div>
         )}
       </div>
 
       {/* Filter bar */}
-      <div className="flex items-center gap-3 mb-5">
+      <div className="flex items-center gap-3 mb-2 flex-wrap">
         <div className="relative flex-1 max-w-xs">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <input
@@ -103,12 +147,39 @@ export default function ChainEventsPage() {
             className="input pl-9"
           />
         </div>
+        <label className="flex items-center gap-2 text-xs text-gray-500">
+          From
+          <input
+            aria-label="From date"
+            type="date"
+            value={fromDate}
+            max={toDate || undefined}
+            onChange={(e) => { setFromDate(e.target.value); setPage(1); }}
+            className="input"
+          />
+        </label>
+        <label className="flex items-center gap-2 text-xs text-gray-500">
+          To
+          <input
+            aria-label="To date"
+            type="date"
+            value={toDate}
+            min={fromDate || undefined}
+            onChange={(e) => { setToDate(e.target.value); setPage(1); }}
+            className="input"
+          />
+        </label>
         {!loading && !error && (
           <p className="text-xs text-gray-400 ml-auto">
             {total} event{total !== 1 ? 's' : ''}
           </p>
         )}
       </div>
+      {exportError && (
+        <p role="alert" className="text-xs text-red-600 mb-4">
+          Failed to export events. Please try again.
+        </p>
+      )}
 
       {/* States */}
       {error ? (
