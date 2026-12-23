@@ -68,9 +68,46 @@ export function initialTxSteps(): TxStep[] {
   ];
 }
 
+/**
+ * Plain-HTTP RPC endpoints are only acceptable off mainnet (testnet/local
+ * development) or when the endpoint is on this machine. On mainnet an
+ * `http://` NEXT_PUBLIC_STELLAR_RPC_URL must fail loudly instead of being
+ * accepted silently.
+ */
+export function allowHttpForRpcUrl(rpcUrl: string, network: string): boolean {
+  if (network !== 'mainnet') return true;
+  try {
+    const { hostname } = new URL(rpcUrl);
+    return hostname === 'localhost' || hostname === '127.0.0.1';
+  } catch {
+    return false;
+  }
+}
+
+export function assertRpcUrlAllowed(rpcUrl: string, network: string): void {
+  let url: URL;
+  try {
+    url = new URL(rpcUrl);
+  } catch {
+    throw new Error('Invalid NEXT_PUBLIC_STELLAR_RPC_URL: not a valid URL');
+  }
+  if (url.protocol === 'http:' && !allowHttpForRpcUrl(rpcUrl, network)) {
+    throw new Error(
+      `Refusing insecure HTTP RPC URL on mainnet (${url.host}). ` +
+        'Set NEXT_PUBLIC_STELLAR_RPC_URL to an https:// endpoint, ' +
+        'or use a localhost endpoint for local development.',
+    );
+  }
+}
+
 let _rpc: SorobanRpc.Server;
 function getRpc() {
-  if (!_rpc) _rpc = new SorobanRpc.Server(RPC_URL, { allowHttp: true });
+  if (!_rpc) {
+    assertRpcUrlAllowed(RPC_URL, NETWORK);
+    _rpc = new SorobanRpc.Server(RPC_URL, {
+      allowHttp: allowHttpForRpcUrl(RPC_URL, NETWORK),
+    });
+  }
   return _rpc;
 }
 

@@ -342,3 +342,54 @@ describe('Soroban transaction status sequence', () => {
   });
 });
 
+
+describe('RPC allowHttp policy', () => {
+  beforeAll(async () => {
+    process.env.NEXT_PUBLIC_STELLAR_RPC_URL = 'https://rpc.example';
+    process.env.NEXT_PUBLIC_CONTRACT_ID = contractId;
+    process.env.NEXT_PUBLIC_STELLAR_NETWORK = 'testnet';
+    contract = await import('./contract');
+  });
+
+  it('throws a clear error for an http RPC URL on mainnet', () => {
+    expect(() =>
+      contract.assertRpcUrlAllowed('http://rpc.example.com', 'mainnet'),
+    ).toThrow(/Refusing insecure HTTP RPC URL on mainnet/);
+    expect(contract.allowHttpForRpcUrl('http://rpc.example.com', 'mainnet')).toBe(false);
+  });
+
+  it('allows http RPC URLs off mainnet', () => {
+    expect(() =>
+      contract.assertRpcUrlAllowed('http://rpc.example.com', 'testnet'),
+    ).not.toThrow();
+    expect(contract.allowHttpForRpcUrl('http://rpc.example.com', 'testnet')).toBe(true);
+  });
+
+  it('allows http localhost RPC URLs on mainnet', () => {
+    for (const url of ['http://localhost:8000', 'http://127.0.0.1:8000']) {
+      expect(() => contract.assertRpcUrlAllowed(url, 'mainnet')).not.toThrow();
+      expect(contract.allowHttpForRpcUrl(url, 'mainnet')).toBe(true);
+    }
+  });
+
+  it('does not treat lookalike hosts as localhost', () => {
+    expect(() =>
+      contract.assertRpcUrlAllowed('http://localhost.evil.com', 'mainnet'),
+    ).toThrow(/Refusing insecure HTTP RPC URL on mainnet/);
+  });
+
+  it('allows https RPC URLs on any network', () => {
+    for (const network of ['mainnet', 'testnet']) {
+      expect(() =>
+        contract.assertRpcUrlAllowed('https://rpc.example.com', network),
+      ).not.toThrow();
+    }
+    expect(contract.allowHttpForRpcUrl('https://rpc.example.com', 'mainnet')).toBe(false);
+  });
+
+  it('rejects an invalid RPC URL with a clear error', () => {
+    expect(() => contract.assertRpcUrlAllowed('not-a-url', 'testnet')).toThrow(
+      /Invalid NEXT_PUBLIC_STELLAR_RPC_URL/,
+    );
+  });
+});
