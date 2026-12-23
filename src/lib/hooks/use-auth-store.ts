@@ -28,14 +28,26 @@ export function getJwtExp(token: string): number | null {
  * for full HttpOnly security wire up the /api/auth/session route handler noted
  * in the backend coordination comment below.
  */
+export function secureCookieFlag(protocol: string): string {
+  return protocol === 'https:' ? '; Secure' : '';
+}
+
+export function buildTokenCookie(token: string, maxAge: number, protocol: string): string {
+  return `hiresettle_token=${token}; path=/; max-age=${maxAge}; SameSite=Lax${secureCookieFlag(protocol)}`;
+}
+
+export function buildClearTokenCookie(protocol: string): string {
+  return `hiresettle_token=; path=/; max-age=0; SameSite=Lax${secureCookieFlag(protocol)}`;
+}
+
 function setTokenCookie(token: string): void {
   const exp = getJwtExp(token);
   const maxAge = exp ? Math.max(0, exp - Math.floor(Date.now() / 1000)) : 7 * 24 * 60 * 60;
-  document.cookie = `hiresettle_token=${token}; path=/; max-age=${maxAge}; SameSite=Lax`;
+  document.cookie = buildTokenCookie(token, maxAge, location.protocol);
 }
 
 function clearTokenCookie(): void {
-  document.cookie = 'hiresettle_token=; path=/; max-age=0; SameSite=Lax';
+  document.cookie = buildClearTokenCookie(location.protocol);
 }
 
 // ---------------------------------------------------------------------------

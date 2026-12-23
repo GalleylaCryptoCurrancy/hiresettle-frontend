@@ -1,3 +1,4 @@
+import React from 'react';
 // Vitest setup file for jsdom environment
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
