@@ -169,6 +169,12 @@ function EngagementStatement({ engagement }: { engagement: Engagement }) {
 export default function EngagementDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { address } = useAuthStore();
+  const {
+    archivedIds,
+    archive,
+    unarchive,
+    ready: archiveReady,
+  } = useEngagementArchive(address);
   const router = useRouter();
   const queryClient = useQueryClient();
   const [syncing, setSyncing] = useState(false);
@@ -272,6 +278,11 @@ export default function EngagementDetailPage() {
       : isArbiter
         ? "arbiter"
         : "observer";
+  const isParticipant = isCompany || isRecruiter || isArbiter;
+  const canArchive =
+    isParticipant &&
+    (engagement.status === 'Completed' || engagement.status === 'Cancelled');
+  const isArchived = archivedIds.has(engagement.id);
 
   return (
     <div className="engagement-detail-page">
@@ -315,6 +326,24 @@ export default function EngagementDetailPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {canArchive && archiveReady && (
+            <button
+              onClick={() =>
+                isArchived
+                  ? unarchive(engagement.id)
+                  : archive(engagement.id)
+              }
+              className="btn-secondary text-xs"
+              title={isArchived ? 'Restore this engagement' : 'Archive this engagement'}
+            >
+              {isArchived ? (
+                <ArchiveRestore className="w-3.5 h-3.5" />
+              ) : (
+                <Archive className="w-3.5 h-3.5" />
+              )}
+              {isArchived ? 'Unarchive' : 'Archive'}
+            </button>
+          )}
           {isCompany && (
             <button
               onClick={() =>
@@ -392,6 +421,12 @@ export default function EngagementDetailPage() {
       <div className="mt-5">
         <EngagementMeta engagement={engagement} />
       </div>
+
+      <EngagementNotes
+        engagement={engagement}
+        userRole={userRole}
+        address={address}
+      />
 
       {/* On-chain activity feed */}
       {engagement.events && engagement.events.length > 0 && (

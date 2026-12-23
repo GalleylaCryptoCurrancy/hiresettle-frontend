@@ -3,7 +3,7 @@ import type {
   ApiResponse, PaginatedResponse,
   Engagement, Milestone, RetentionTimer,
   Notification, User, CreateEngagementInput, ProofMetadata,
-  ChainEvent, UpdateProfileInput,
+  ChainEvent, UpdateProfileInput, EngagementNote,
 } from '@/types';
 
 type EngagementListParams = {
@@ -88,6 +88,36 @@ export const engagementsApi = {
   sync: async (id: string): Promise<void> => {
     await apiClient.post(`/engagements/${id}/sync`);
   },
+
+  getNotes: async (id: string): Promise<EngagementNote[]> => {
+    const { data } = await apiClient.get<
+      ApiResponse<EngagementNote[] | PaginatedResponse<EngagementNote>>
+    >(`/engagements/${id}/notes`);
+    return Array.isArray(data.data) ? data.data : data.data.data;
+  },
+
+  addNote: async (id: string, content: string): Promise<EngagementNote> => {
+    const { data } = await apiClient.post<ApiResponse<EngagementNote>>(
+      `/engagements/${id}/notes`,
+      { content },
+    );
+    return data.data;
+  },
+
+  listNotes: async (id: string): Promise<EngagementNote[]> =>
+    engagementsApi.getNotes(id),
+  createNote: async (id: string, content: string): Promise<EngagementNote> =>
+    engagementsApi.addNote(id, content),
+};
+
+// ----------------------------------------------------------
+// Engagement notes
+// ----------------------------------------------------------
+export const engagementNotesApi = {
+  list: (engagementId: string): Promise<EngagementNote[]> =>
+    engagementsApi.getNotes(engagementId),
+  create: (engagementId: string, content: string): Promise<EngagementNote> =>
+    engagementsApi.addNote(engagementId, content),
 };
 
 // ----------------------------------------------------------

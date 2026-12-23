@@ -23,6 +23,8 @@ import { EngagementListSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { engagementKeys } from "@/lib/query-keys";
 import { downloadCsv, engagementsToCsv } from "@/lib/utils";
 import { toReadableError } from "@/lib/utils/toast-error";
+import { useEngagementTags } from "@/lib/hooks/use-engagement-tags";
+import { useEngagementArchive } from "@/lib/hooks/use-engagement-archive";
 import type { Engagement, EngagementStatus } from "@/types";
 
 const DEBOUNCE_MS = 300;
@@ -62,6 +64,15 @@ function EngagementsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { address, isHydrated } = useAuthStore();
+  const { tags, suggestions, addTag, removeTag, ready: tagsReady } = useEngagementTags(
+    isHydrated ? address : null,
+  );
+  const {
+    archivedIds,
+    archive,
+    unarchive,
+    ready: archiveReady,
+  } = useEngagementArchive(isHydrated ? address : null);
 
   // Initialise all filter state from URL so views are shareable / survive refresh
   const initialSearch = searchParams.get('q') ?? '';
@@ -69,6 +80,8 @@ function EngagementsContent() {
   const initialViewAs = (searchParams.get('viewAs') ?? 'company') as ViewAs;
   const initialPage = Math.max(1, Number(searchParams.get('page') ?? '1'));
   const initialSort = (searchParams.get('sort') ?? 'newest') as SortOption;
+  const initialTag = searchParams.get('tag') ?? '';
+  const initialArchiveFilter = searchParams.get('archive') === 'archived' ? 'archived' : 'active';
 
   const [inputValue, setInputValue] = useState(initialSearch);
   const [committedSearch, setCommittedSearch] = useState(initialSearch);
@@ -78,18 +91,22 @@ function EngagementsContent() {
   const [viewAs, setViewAs] = useState<ViewAs>(initialViewAs);
   const [page, setPage] = useState(initialPage);
   const [sort, setSort] = useState<SortOption>(initialSort);
+  const [tagFilter, setTagFilter] = useState(initialTag);
+  const [archiveFilter, setArchiveFilter] = useState<'active' | 'archived'>(initialArchiveFilter);
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // --- URL sync helper ---
   const pushParams = useCallback(
-    (q: string, status: EngagementStatus | '', role: ViewAs, p: number, s: SortOption) => {
+    (q: string, status: EngagementStatus | '', role: ViewAs, p: number, s: SortOption, tag: string, archiveMode: 'active' | 'archived') => {
       const params = new URLSearchParams();
       if (q) params.set('q', q);
       if (status) params.set('status', status);
       if (role !== 'company') params.set('viewAs', role);
       if (p > 1) params.set('page', String(p));
       if (s !== 'newest') params.set('sort', s);
+      if (tag) params.set('tag', tag);
+      if (archiveMode === 'archived') params.set('archive', archiveMode);
       const qs = params.toString();
       router.replace(qs ? `?${qs}` : "?", { scroll: false });
     },
@@ -103,7 +120,7 @@ function EngagementsContent() {
     debounceRef.current = setTimeout(() => {
       setCommittedSearch(value);
       setPage(1);
-      pushParams(value, statusFilter, viewAs, 1, sort);
+      pushParams(value, statusFilter, viewAs, 1, sort, tagFilter, archiveFilter);
     }, DEBOUNCE_MS);
   };
 
@@ -112,32 +129,44 @@ function EngagementsContent() {
     setInputValue("");
     setCommittedSearch("");
     setPage(1);
-    pushParams('', statusFilter, viewAs, 1, sort);
+    pushParams('', statusFilter, viewAs, 1, sort, tagFilter, archiveFilter);
   };
 
   // --- Filter changes — always reset to page 1 ---
   const handleStatusChange = (value: EngagementStatus | "") => {
     setStatusFilter(value);
     setPage(1);
-    pushParams(committedSearch, value, viewAs, 1, sort);
+    pushParams(committedSearch, value, viewAs, 1, sort, tagFilter, archiveFilter);
   };
 
   const handleViewAsChange = (role: ViewAs) => {
     setViewAs(role);
     setPage(1);
-    pushParams(committedSearch, statusFilter, role, 1, sort);
+    pushParams(committedSearch, statusFilter, role, 1, sort, tagFilter, archiveFilter);
   };
 
   const handleSortChange = (value: SortOption) => {
     setSort(value);
     setPage(1);
-    pushParams(committedSearch, statusFilter, viewAs, 1, value);
+    pushParams(committedSearch, statusFilter, viewAs, 1, value, tagFilter, archiveFilter);
+  };
+
+  const handleTagChange = (value: string) => {
+    setTagFilter(value);
+    setPage(1);
+    pushParams(committedSearch, statusFilter, viewAs, 1, sort, value, archiveFilter);
+  };
+
+  const handleArchiveFilterChange = (value: 'active' | 'archived') => {
+    setArchiveFilter(value);
+    setPage(1);
+    pushParams(committedSearch, statusFilter, viewAs, 1, sort, tagFilter, value);
   };
 
   // --- Pagination ---
   const goToPage = (p: number) => {
     setPage(p);
-    pushParams(committedSearch, statusFilter, viewAs, p, sort);
+    pushParams(committedSearch, statusFilter, viewAs, p, sort, tagFilter, archiveFilter);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -155,19 +184,85 @@ function EngagementsContent() {
     ...roleFilter,
     status: statusFilter || undefined,
     search: committedSearch || undefined,
-    page,
-    limit: PAGE_SIZE,
     sort,
   };
+  const loadAllForLocalFiltering =
+    Boolean(tagFilter) || archivedIds.size > 0 || archiveFilter === 'archived';
   const engagementsQuery = useQuery({
-    queryKey: engagementKeys.list(filters),
-    queryFn: () => engagementsApi.list(filters),
+    queryKey: [
+      ...engagementKeys.list(
+        loadAllForLocalFiltering ? filters : { ...filters, page, limit: PAGE_SIZE },
+      ),
+      tagFilter,
+      archiveFilter,
+      archivedIds.size > 0,
+    ],
+    queryFn: async () => {
+      if (archiveFilter === 'archived' && archivedIds.size === 0) {
+        return { engagements: [], total: null, totalPages: null };
+      }
+      if (loadAllForLocalFiltering) {
+        return {
+          engagements: await engagementsApi.listAll(filters),
+          total: null,
+          totalPages: null,
+        };
+      }
+      const result = await engagementsApi.list({ ...filters, page, limit: PAGE_SIZE });
+      return {
+        engagements: result.data,
+        total: result.meta.total,
+        totalPages: result.meta.totalPages,
+      };
+    },
     enabled: isHydrated && !!address,
   });
-  const engagements: Engagement[] = engagementsQuery.data?.data ?? [];
-  const total = engagementsQuery.data?.meta.total ?? 0;
-  const totalPages = engagementsQuery.data?.meta.totalPages ?? 1;
-  const loading = !isHydrated || engagementsQuery.isLoading;
+  const engagementResults: Engagement[] = engagementsQuery.data?.engagements ?? [];
+  const matchingArchiveEngagements = engagementResults.filter((engagement) =>
+    archiveFilter === 'archived'
+      ? archivedIds.has(engagement.id)
+      : !archivedIds.has(engagement.id),
+  );
+  const matchingTagEngagements = tagFilter
+    ? matchingArchiveEngagements.filter((engagement) =>
+        (tags[engagement.id] ?? []).includes(tagFilter),
+      )
+    : matchingArchiveEngagements;
+  const engagements = loadAllForLocalFiltering
+    ? matchingTagEngagements.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+    : matchingTagEngagements;
+  const total = loadAllForLocalFiltering
+    ? matchingTagEngagements.length
+    : engagementsQuery.data?.total ?? 0;
+  const totalPages = loadAllForLocalFiltering
+    ? Math.max(1, Math.ceil(total / PAGE_SIZE))
+    : engagementsQuery.data?.totalPages ?? 1;
+  const loading = !isHydrated || engagementsQuery.isLoading || !tagsReady || !archiveReady;
+
+  useEffect(() => {
+    if (loading || page <= totalPages) return;
+    setPage(totalPages);
+    pushParams(
+      committedSearch,
+      statusFilter,
+      viewAs,
+      totalPages,
+      sort,
+      tagFilter,
+      archiveFilter,
+    );
+  }, [
+    archiveFilter,
+    committedSearch,
+    loading,
+    page,
+    pushParams,
+    sort,
+    statusFilter,
+    tagFilter,
+    totalPages,
+    viewAs,
+  ]);
 
   const [counts, setCounts] = useState<Record<string, number>>({});
 
@@ -185,10 +280,20 @@ function EngagementsContent() {
         search: filters.search,
         sort,
       });
+      const exported = tagFilter
+        ? all.filter((engagement) =>
+            (tags[engagement.id] ?? []).includes(tagFilter),
+          )
+        : all;
+      const archiveExport = exported.filter((engagement) =>
+        archiveFilter === 'archived'
+          ? archivedIds.has(engagement.id)
+          : !archivedIds.has(engagement.id),
+      );
 
       const stamp = new Date().toISOString().slice(0, 10);
-      downloadCsv(`engagements-${viewAs}-${stamp}.csv`, engagementsToCsv(all));
-      toast.success(`Exported ${all.length} engagement${all.length !== 1 ? 's' : ''}`);
+      downloadCsv(`engagements-${viewAs}-${stamp}.csv`, engagementsToCsv(archiveExport));
+      toast.success(`Exported ${archiveExport.length} engagement${archiveExport.length !== 1 ? 's' : ''}`);
     } catch (error) {
       toast.error(toReadableError(error));
     } finally {
@@ -340,6 +445,30 @@ function EngagementsContent() {
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
         </select>
+
+        {/* Personal tag filter */}
+        <select
+          value={tagFilter}
+          onChange={(event) => handleTagChange(event.target.value)}
+          className="input w-auto"
+          aria-label="Filter by tag"
+        >
+          <option value="">All tags</option>
+          {suggestions.map((tag) => (
+            <option key={tag} value={tag}>{tag}</option>
+          ))}
+        </select>
+
+        {/* Personal archive filter */}
+        <select
+          value={archiveFilter}
+          onChange={(event) => handleArchiveFilterChange(event.target.value as 'active' | 'archived')}
+          className="input w-auto"
+          aria-label="Filter by archive status"
+        >
+          <option value="active">Unarchived engagements</option>
+          <option value="archived">Archived</option>
+        </select>
       </div>
 
       {/* List */}
@@ -358,7 +487,24 @@ function EngagementsContent() {
       ) : engagements.length === 0 ? (
         <div className="card p-12 text-center">
           <Briefcase className="w-10 h-10 text-gray-300 mx-auto mb-3" />
-          {isSearching ? (
+          {archiveFilter === 'archived' ? (
+            <p className="text-sm font-medium text-gray-700">
+              No archived engagements found.
+            </p>
+          ) : tagFilter ? (
+            <>
+              <p className="text-sm font-medium text-gray-700">
+                No engagements tagged &ldquo;{tagFilter}&rdquo;
+              </p>
+              <button
+                onClick={() => handleTagChange('')}
+                className="btn-secondary mt-4 inline-flex"
+              >
+                <X className="w-4 h-4" />
+                Clear tag filter
+              </button>
+            </>
+          ) : isSearching ? (
             <>
               <p className="text-sm font-medium text-gray-700">
                 No results for &ldquo;{committedSearch}&rdquo;
@@ -399,7 +545,21 @@ function EngagementsContent() {
       ) : (
         <div className="space-y-3">
           {engagements.map((e) => (
-            <EngagementCard key={e.id} engagement={e} />
+            <EngagementCard
+              key={e.id}
+              engagement={e}
+              tags={tags[e.id] ?? []}
+              tagSuggestions={suggestions}
+              onAddTag={addTag}
+              onRemoveTag={removeTag}
+              archived={archivedIds.has(e.id)}
+              onArchive={
+                e.status === 'Completed' || e.status === 'Cancelled'
+                  ? archive
+                  : undefined
+              }
+              onUnarchive={unarchive}
+            />
           ))}
         </div>
       )}

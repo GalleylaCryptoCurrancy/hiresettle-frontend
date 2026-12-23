@@ -20,6 +20,9 @@ const TYPE_COLORS: Record<string, string> = {
   RETENTION_WINDOW_APPROACHING: "bg-yellow-50 text-yellow-700",
   ENGAGEMENT_CANCELLED: "bg-gray-100 text-gray-600",
   ENGAGEMENT_CREATED: "bg-brand-50 text-brand-700",
+  ENGAGEMENT_NOTE: "bg-brand-50 text-brand-700",
+  NOTE_ADDED: "bg-brand-50 text-brand-700",
+  ENGAGEMENT_NOTE_ADDED: "bg-brand-50 text-brand-700",
 };
 
 export default function NotificationsPage() {
