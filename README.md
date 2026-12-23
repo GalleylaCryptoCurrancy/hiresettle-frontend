@@ -256,3 +256,10 @@ For common wallet, network, account setup, transaction, and API errors, see the
 ## License
 
 MIT
+
+---
+
+## Security
+
+See [SECURITY.md](docs/SECURITY.md) for authentication, CSP, wallet security, and
+responsible disclosure instructions.
